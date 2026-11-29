@@ -15,10 +15,30 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Unpack Android project
+      - name: Find and unpack ZIP
         run: |
-          unzip -o "LSS_Bemanning_Android_SMS_testprojekt (2).zip" -d .
-          ls -la LSS_Bemanning_Android_SMS
+          echo "Filer i GitHub:"
+          find . -maxdepth 4 -type f
+          ZIP=$(find . -type f -iname "*.zip" -print -quit)
+          if [ -z "$ZIP" ]; then
+            echo "Ingen ZIP-fil hittades!"
+            exit 1
+          fi
+          echo "Packar upp: $ZIP"
+          mkdir android-project
+          unzip -o "$ZIP" -d android-project
+          echo "Projektfiler:"
+          find android-project -name settings.gradle.kts
+
+      - name: Find project folder
+        id: project
+        run: |
+          FILE=$(find android-project -name settings.gradle.kts -print -quit)
+          if [ -z "$FILE" ]; then
+            echo "Hittade ingen settings.gradle.kts i ZIP-filen."
+            exit 1
+          fi
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -42,10 +62,10 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build APK
-        run: gradle -p LSS_Bemanning_Android_SMS assembleDebug
+        run: gradle -p "${{ steps.project.outputs.dir }}" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: LSS-Bemanning-APK
-          path: LSS_Bemanning_Android_SMS/app/build/outputs/apk/debug/*.apk
+          path: android-project/**/app/build/outputs/apk/debug/*.apk
