@@ -7,56 +7,63 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Hamta projektet
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Installera Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Gradle 8.9
+      - name: Installera Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Installera Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract Android project
+      - name: Packa upp projektet vid behov
         shell: bash
         run: |
-          if [ -f "LSS_Bemanning_Android_SMS/settings.gradle.kts" ]; then
-            PROJECT_DIR="LSS_Bemanning_Android_SMS"
-          else
-            ZIP_FILE=$(find . -maxdepth 3 -type f -iname '*LSS*Android*SMS*.zip' -print -quit)
+          if ! find . -name settings.gradle.kts -print -quit | grep -q .; then
+            ZIP_FILE=$(find . -maxdepth 2 -name 'LSS_Bemanning_Android_SMS_testprojekt*.zip' -print -quit)
 
             if [ -z "$ZIP_FILE" ]; then
-              echo "ERROR: Androidprojektets ZIP-fil hittades inte."
+              echo "Projektets ZIP-fil saknas."
               exit 1
             fi
 
-            mkdir -p android-project
-            unzip -o "$ZIP_FILE" -d android-project
-
-            PROJECT_DIR=$(dirname "$(find android-project -name settings.gradle.kts -print -quit)")
-
-            if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "." ]; then
-              echo "ERROR: settings.gradle.kts saknas."
-              exit 1
-            fi
+            mkdir -p extracted
+            unzip -o "$ZIP_FILE" -d extracted
           fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Androidprojekt hittat: $PROJECT_DIR"
+      - name: Bygg Android APK
+        shell: bash
+        run: |
+          SETTINGS_FILE=$(find . -name settings.gradle.kts -not -path '*/build/*' -print -quit)
 
-      - name: Build APK
-        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "settings.gradle.kts saknas."
+            exit 1
+          fi
 
-      - name: Upload APK
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+
+          echo "Projektmapp: $PROJECT_DIR"
+
+          gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
+
+      - name: Spara APK
         uses: actions/upload-artifact@v4
         with:
           name: LSS-Bemanning-APK
