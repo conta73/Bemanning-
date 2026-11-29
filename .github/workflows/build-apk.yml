@@ -15,17 +15,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Find Android project
-        id: project
+      - name: Unpack Android project
         run: |
-          FILE=$(find . -name settings.gradle.kts -print -quit)
-          if [ -z "$FILE" ]; then
-            echo "Hittar inte settings.gradle.kts. Android-projektet verkar inte vara uppladdat."
-            exit 1
-          fi
-          DIR=$(dirname "$FILE")
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Hittade projektet i: $DIR"
+          unzip -o "LSS_Bemanning_Android_SMS_testprojekt (2).zip" -d .
+          ls -la LSS_Bemanning_Android_SMS
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -38,7 +31,7 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: |
           sdkmanager "platforms;android-35"
           sdkmanager "build-tools;35.0.0"
@@ -49,10 +42,10 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build APK
-        run: gradle -p "${{ steps.project.outputs.dir }}" assembleDebug
+        run: gradle -p LSS_Bemanning_Android_SMS assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: LSS-Bemanning-APK
-          path: '**/app/build/outputs/apk/debug/*.apk'
+          path: LSS_Bemanning_Android_SMS/app/build/outputs/apk/debug/*.apk
