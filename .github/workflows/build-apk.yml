@@ -15,30 +15,51 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Find and unpack ZIP
+      - name: Find and unpack project
         run: |
-          echo "Filer i GitHub:"
-          find . -maxdepth 4 -type f
           ZIP=$(find . -type f -iname "*.zip" -print -quit)
           if [ -z "$ZIP" ]; then
-            echo "Ingen ZIP-fil hittades!"
+            echo "Ingen ZIP-fil hittades"
             exit 1
           fi
-          echo "Packar upp: $ZIP"
           mkdir android-project
           unzip -o "$ZIP" -d android-project
-          echo "Projektfiler:"
-          find android-project -name settings.gradle.kts
-
-      - name: Find project folder
-        id: project
-        run: |
-          FILE=$(find android-project -name settings.gradle.kts -print -quit)
-          if [ -z "$FILE" ]; then
-            echo "Hittade ingen settings.gradle.kts i ZIP-filen."
+          PROJECT=$(find android-project -name settings.gradle.kts -print -quit)
+          if [ -z "$PROJECT" ]; then
+            echo "Android-projektet hittades inte"
             exit 1
           fi
-          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
+
+      - name: Fix Java and Kotlin versions
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          path = Path(os.environ["PROJECT_DIR"]) / "app/build.gradle.kts"
+          content = path.read_text()
+
+          settings = """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          """
+
+          if "compileOptions {" not in content:
+              content = content.replace(
+                  "compileSdk = 35",
+                  "compileSdk = 35\n" + settings
+              )
+
+          path.write_text(content)
+          print("Java och Kotlin är nu inställda på version 17")
+          PY
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -62,7 +83,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build APK
-        run: gradle -p "${{ steps.project.outputs.dir }}" assembleDebug
+        run: gradle -p "$PROJECT_DIR" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
