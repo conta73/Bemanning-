@@ -1,71 +1,42 @@
 
-name: Build LSS Bemanning APK
+name: Build Android APK
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
-  workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Hamta projektet
+      - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Installera Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Installera Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Installera Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Packa upp projektet vid behov
-        shell: bash
+      - name: Install Android packages
         run: |
-          if ! find . -name settings.gradle.kts -print -quit | grep -q .; then
-            ZIP_FILE=$(find . -maxdepth 2 -name 'LSS_Bemanning_Android_SMS_testprojekt*.zip' -print -quit)
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
 
-            if [ -z "$ZIP_FILE" ]; then
-              echo "Projektets ZIP-fil saknas."
-              exit 1
-            fi
-
-            mkdir -p extracted
-            unzip -o "$ZIP_FILE" -d extracted
-          fi
-
-      - name: Bygg Android APK
-        shell: bash
+      - name: Build APK
         run: |
-          SETTINGS_FILE=$(find . -name settings.gradle.kts -not -path '*/build/*' -print -quit)
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "settings.gradle.kts saknas."
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-
-          echo "Projektmapp: $PROJECT_DIR"
-
-          gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
-
-      - name: Spara APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: LSS-Bemanning-APK
-          path: '**/app/build/outputs/apk/debug/*.apk'
-          if-no-files-found: error
+          path: app/build/outputs/apk/debug/*.apk
